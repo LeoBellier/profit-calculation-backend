@@ -1,6 +1,5 @@
 package xyz.leobellier.profitcalculationbackend.profit.service;
 
-import jakarta.validation.constraints.NotBlank;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import xyz.leobellier.profitcalculationbackend.cost.entity.CostType;
@@ -17,7 +16,6 @@ import xyz.leobellier.profitcalculationbackend.profit.entity.ProfitResultType;
 import xyz.leobellier.profitcalculationbackend.profit.entity.ShipmentProfitCalculation;
 import xyz.leobellier.profitcalculationbackend.profit.mapper.ProfitCalculationMapper;
 import xyz.leobellier.profitcalculationbackend.profit.repository.ShipmentProfitCalculationRepository;
-import xyz.leobellier.profitcalculationbackend.shared.exception.InvalidCalculationDataException;
 import xyz.leobellier.profitcalculationbackend.shared.exception.ResourceNotFoundException;
 import xyz.leobellier.profitcalculationbackend.shipment.entity.Shipment;
 import xyz.leobellier.profitcalculationbackend.shipment.repository.ShipmentRepository;
@@ -65,7 +63,10 @@ public class ProfitCalculationServiceImpl implements ProfitCalculationService {
         Shipment shipment = findShipmentByTrackingNumber(request.trackingNumber());
 
         saveIncome(shipment, request.income());
-        saveMainCost(shipment, request.cost());
+        saveCosts(shipment, request.cost(), costTypeRepository.findByName(DEFAULT_COST_TYPE)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Cost type not found: " + DEFAULT_COST_TYPE
+                )));
         saveAdditionalCostIfNeeded(shipment, request.additionalCost());
 
         BigDecimal totalIncome = request.income();
@@ -112,15 +113,12 @@ public class ProfitCalculationServiceImpl implements ProfitCalculationService {
         shipmentIncomeRepository.save(income);
     }
 
-    private void saveMainCost(Shipment shipment, BigDecimal amount) {
-        CostType costType = costTypeRepository.findByName(DEFAULT_COST_TYPE)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Cost type not found: " + DEFAULT_COST_TYPE
-                ));
+    private void saveCosts(Shipment shipment, BigDecimal amount, CostType type) {
+
 
         ShipmentCost cost = new ShipmentCost(
                 shipment,
-                costType,
+                type,
                 "Main service cost entered from profit calculation form",
                 amount,
                 LocalDate.now()
@@ -139,15 +137,7 @@ public class ProfitCalculationServiceImpl implements ProfitCalculationService {
                         "Cost type not found: " + ADDITIONAL_COST_TYPE
                 ));
 
-        ShipmentCost additionalCost = new ShipmentCost(
-                shipment,
-                costType,
-                "Additional cost entered from profit calculation form",
-                amount,
-                LocalDate.now()
-        );
-
-        shipmentCostRepository.save(additionalCost);
+        saveCosts(shipment, amount, costType);
     }
 
     private ProfitResultType resolveResultType(BigDecimal profitOrLoss) {
